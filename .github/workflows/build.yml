@@ -146,7 +146,7 @@ jobs:
             exit 1
           fi
           echo "Packaging $APP_BUNDLE"
-          ditto -c -k --keepParent "$APP_BUNDLE" PomDig-darwin-universal.zip
+          ditto -c -k --keepParent "$APP_BUNDLE" build/bin/PomDig-darwin-universal.zip
         shell: bash
 
       - name: 上传构建产物
