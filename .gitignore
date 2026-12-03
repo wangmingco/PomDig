@@ -1,0 +1,24 @@
+# 前端依赖与构建产物
+frontend/node_modules/
+frontend/dist/
+node_modules/
+
+# Wails 构建产物
+build/bin/
+*.exe
+*.msi
+*.dmg
+*.AppImage
+*.deb
+
+# 本地日志与编辑器
+*.log
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# 临时文件
+tmp/
+.temp/

@@ -1,0 +1,23 @@
+{
+  "name": "PomDig · Maven 依赖透视",
+  "short_name": "PomDig",
+  "description": "Maven 依赖可视化分析工具",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#070d10",
+  "theme_color": "#0b1418",
+  "icons": [
+    {
+      "src": "./favicon-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./favicon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
