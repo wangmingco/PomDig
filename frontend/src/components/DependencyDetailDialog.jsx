@@ -38,6 +38,8 @@ export default function DependencyDetailDialog({ open, detail, onClose }) {
   const currentVersion = node.version || '未指定';
   const versionsText = conflict.versions.length ? conflict.versions.join(' / ') : '未指定';
   const typeText = node.classifier ? `${node.type || 'jar'}:${node.classifier}` : node.type || 'jar';
+  // 有些节点由后端标记为冲突，但图中只出现一个版本（如依赖调解后旧版本覆盖期望版本）。
+  const flaggedOnly = conflict.isConflict && conflict.versions.length <= 1;
 
   return (
     <div className="modal-layer" role="presentation" onMouseDown={onClose}>
@@ -65,11 +67,15 @@ export default function DependencyDetailDialog({ open, detail, onClose }) {
               {conflict.isConflict ? '!' : '✓'}
             </span>
             <div>
-              <strong>{conflict.isConflict ? '发现版本冲突' : '未发现版本冲突'}</strong>
+              <strong>
+                {flaggedOnly ? '标记为版本冲突' : conflict.isConflict ? '发现版本冲突' : '未发现版本冲突'}
+              </strong>
               <span>
-                {conflict.isConflict
-                  ? `同一 groupId:artifactId 在图中出现 ${conflict.versions.length} 个版本：${versionsText}`
-                  : `同一 groupId:artifactId 在图中只有一个版本：${currentVersion}`}
+                {flaggedOnly
+                  ? `该节点被标记为冲突，但图中只出现 1 个版本：${currentVersion}（通常是依赖调解或旧版本覆盖的提示）。`
+                  : conflict.isConflict
+                    ? `同一 groupId:artifactId 在图中出现 ${conflict.versions.length} 个版本：${versionsText}`
+                    : `同一 groupId:artifactId 在图中只有一个版本：${currentVersion}`}
               </span>
             </div>
           </div>
@@ -147,7 +153,9 @@ export default function DependencyDetailDialog({ open, detail, onClose }) {
             {conflict.isConflict ? (
               <>
                 <p className="dependency-section-note">
-                  同一 groupId:artifactId 被不同依赖路径引入了多个版本，以下列出图中全部出现位置：
+                  {flaggedOnly
+                    ? '图中该坐标只出现一个版本，但仍被标记为冲突；以下列出图中全部出现位置供核对：'
+                    : '同一 groupId:artifactId 被不同依赖路径引入了多个版本，以下列出图中全部出现位置：'}
                 </p>
                 <ul className="dependency-conflict-list">
                   {conflict.occurrences.map((item) => (

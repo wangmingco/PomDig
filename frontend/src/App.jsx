@@ -4,7 +4,14 @@ import DependencyDetailDialog from './components/DependencyDetailDialog';
 import DependencyGraph from './components/DependencyGraph';
 import SettingsDialog from './components/SettingsDialog';
 import { fallbackGraph } from './data/demoFallback';
-import { analyzeGraph, describeDependency, formatGav, searchDependencyNodes } from './utils/layoutUtils';
+import {
+  analyzeGraph,
+  collectDependencySubgraph,
+  describeDependency,
+  formatGav,
+  mergeConflictNodes,
+  searchDependencyNodes,
+} from './utils/layoutUtils';
 import {
   GetDependencyTree,
   GetDependencyTreeFromPom,
@@ -22,6 +29,8 @@ const DEFAULT_SETTINGS = {
   repository_exists: false,
   settings_file: '',
 };
+
+const CONFLICT_MODE_KEY = 'pomdig.conflictMode';
 
 const SCOPE_ORDER = ['compile', 'runtime', 'provided', 'test', 'system'];
 const SCOPE_LABELS = {
@@ -154,6 +163,16 @@ function IconClose() {
   );
 }
 
+function IconPanel() {
+  return (
+    <svg viewBox="0 0 18 18" aria-hidden="true">
+      <rect x="2.2" y="2.6" width="13.6" height="12.8" rx="1.6" fill="none" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M6.6 2.8v12.4" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M4.1 6.2h.1M4.1 9h.1M4.1 11.8h.1" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 export default function App() {
   const [graph, setGraph] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -163,16 +182,27 @@ export default function App() {
   const [focusRequest, setFocusRequest] = useState(null);
   const [hoveredNode, setHoveredNode] = useState(null);
   const [selectedDependencyId, setSelectedDependencyId] = useState(null);
+  const [pinnedNodeId, setPinnedNodeId] = useState(null);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [fitVersion, setFitVersion] = useState(0);
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const searchInputRef = useRef(null);
+  const clickTimerRef = useRef(null);
 
   const wailsReady = hasWailsBindings();
   const nodes = graph?.nodes ?? [];
   const search = useMemo(() => searchDependencyNodes(nodes, searchQuery), [nodes, searchQuery]);
-  const visibleNodes = search.active ? search.nodes : nodes;
+  const pinned = useMemo(
+    () => (pinnedNodeId ? collectDependencySubgraph(nodes, pinnedNodeId) : null),
+    [nodes, pinnedNodeId],
+  );
+  // 固定高亮优先于搜索：展示完整依赖图，只淡化与固定节点无关的部分。
+  const pinnedIds = pinned && pinned.ids.size > 0 ? pinned.ids : null;
+  const pinnedNode = pinned?.node ?? null;
+  const visibleNodes = pinnedIds ? nodes : search.active ? search.nodes : nodes;
   const stats = useMemo(() => analyzeGraph(visibleNodes), [visibleNodes]);
   const selectedDependency = useMemo(
     () => (selectedDependencyId ? describeDependency(nodes, selectedDependencyId) : null),
@@ -202,11 +232,13 @@ export default function App() {
   const sourceLabel = isPom ? basename(graph?.source) : 'Spring Boot 电商应用';
 
   const applyGraph = useCallback((next) => {
+    window.clearTimeout(clickTimerRef.current);
     setGraph(next);
     setLayoutVersion((version) => version + 1);
     setFocusRequest(null);
     setHoveredNode(null);
     setSelectedDependencyId(null);
+    setPinnedNodeId(null);
     setSearchQuery('');
   }, []);
 
@@ -277,17 +309,40 @@ export default function App() {
     }));
   }, []);
 
+  // 单击延迟一小段时间再弹框，避免弹框遮住画布导致后续双击无法触发。
   const openDependencyDetail = useCallback((_, node) => {
-    if (node?.id) setSelectedDependencyId(node.id);
+    if (!node?.id) return;
+    window.clearTimeout(clickTimerRef.current);
+    clickTimerRef.current = window.setTimeout(() => {
+      setSelectedDependencyId(node.id);
+    }, 240);
   }, []);
 
   const closeDependencyDetail = useCallback(() => {
     setSelectedDependencyId(null);
   }, []);
 
+  // 双击固定/取消固定：固定该节点到根的祖先链及其全部后代构成的完整关系图谱。
+  const pinDependency = useCallback((_, node) => {
+    if (!node?.id) return;
+    window.clearTimeout(clickTimerRef.current);
+    setPinnedNodeId((previous) => (previous === node.id ? null : node.id));
+    setSearchQuery('');
+    setHoveredNode(null);
+  }, []);
+
+  const clearPinned = useCallback(() => setPinnedNodeId(null), []);
+
+  const toggleSidebar = useCallback(() => {
+    setSidebarCollapsed((previous) => !previous);
+    setFitVersion((version) => version + 1);
+  }, []);
+
   useEffect(() => {
     void loadDemo();
   }, [loadDemo]);
+
+  useEffect(() => () => window.clearTimeout(clickTimerRef.current), []);
 
   // 读取持久化设置；浏览器预览没有 Wails 绑定，保留默认值。
   useEffect(() => {
@@ -373,14 +428,20 @@ export default function App() {
         searchInputRef.current?.select();
         return;
       }
-      if (event.key === 'Escape' && searchQuery) {
-        setSearchQuery('');
-        searchInputRef.current?.blur();
+      if (event.key === 'Escape') {
+        if (pinnedNodeId) {
+          setPinnedNodeId(null);
+          return;
+        }
+        if (searchQuery) {
+          setSearchQuery('');
+          searchInputRef.current?.blur();
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [searchQuery, settingsOpen, selectedDependencyId]);
+  }, [searchQuery, settingsOpen, selectedDependencyId, pinnedNodeId]);
 
   // Ctrl/Cmd + O 打开 pom.xml。
   useEffect(() => {
@@ -486,9 +547,34 @@ export default function App() {
         </div>
       </header>
 
-      <main className="workspace">
-        <aside className="sidebar">
-          <section className="side-block source-block">
+      <main className={`workspace ${sidebarCollapsed ? 'is-sidebar-collapsed' : ''}`}>
+        <aside className={`sidebar ${sidebarCollapsed ? 'is-collapsed' : ''}`}>
+          {sidebarCollapsed ? (
+            <button
+              type="button"
+              className="sidebar-rail"
+              onClick={toggleSidebar}
+              title="展开分析面板"
+              aria-label="展开分析面板"
+            >
+              <IconPanel />
+              <span>ANALYSIS</span>
+            </button>
+          ) : (
+            <>
+              <div className="sidebar-head">
+                <span className="eyebrow">ANALYSIS PANEL</span>
+                <button
+                  type="button"
+                  className="sidebar-collapse"
+                  onClick={toggleSidebar}
+                  title="折叠分析面板"
+                  aria-label="折叠分析面板"
+                >
+                  <IconPanel />
+                </button>
+              </div>
+              <section className="side-block source-block">
             <div className="block-head">
               <span className="eyebrow">PROJECT</span>
               <span className={`source-chip ${isPom ? 'is-pom' : ''}`}>{isPom ? 'POM.XML' : 'DEMO'}</span>
@@ -588,12 +674,15 @@ export default function App() {
             </section>
           )}
 
-          <div className="sidebar-foot">
-            <span><kbd>CLICK</kbd> 查看依赖详情与冲突</span>
-            <span><kbd>HOVER</kbd> 追踪直接依赖路径</span>
-            <span><kbd>DRAG</kbd> 调整节点 · <kbd>SCROLL</kbd> 缩放</span>
-            <span><kbd>CTRL</kbd>+<kbd>O</kbd> 打开 pom.xml</span>
-          </div>
+              <div className="sidebar-foot">
+                <span><kbd>CLICK</kbd> 查看依赖详情与冲突</span>
+                <span><kbd>DOUBLE</kbd> 固定完整依赖图谱</span>
+                <span><kbd>HOVER</kbd> 追踪直接依赖路径</span>
+                <span><kbd>DRAG</kbd> 调整节点 · <kbd>SCROLL</kbd> 缩放</span>
+                <span><kbd>CTRL</kbd>+<kbd>O</kbd> 打开 pom.xml</span>
+              </div>
+            </>
+          )}
         </aside>
 
         <section className="canvas-panel">
@@ -602,8 +691,21 @@ export default function App() {
             <span className="canvas-meta">
 LEFT-TO-RIGHT · {stats.total} NODES · {stats.depth} LEVELS
 {isPom && settings.recursive ? ' · RECURSIVE' : ''}
-{search.active ? ` · SEARCH ${search.matchCount}/${search.totalCount}` : ''}
+{search.active && !pinnedIds ? ` · SEARCH ${search.matchCount}/${search.totalCount}` : ''}
+{pinnedIds ? ' · PINNED' : ''}
             </span>
+            {pinnedNode && (
+              <button
+                type="button"
+                className="canvas-pin-badge"
+                onClick={clearPinned}
+                title="点击解除固定高亮（Esc）"
+              >
+                <span className="pin-dot" aria-hidden="true" />
+                PINNED · {pinnedNode.artifactId || pinnedNode.groupId}
+                <span className="pin-clear" aria-hidden="true">×</span>
+              </button>
+            )}
           </div>
 
           <div className="graph-wrap">
@@ -611,9 +713,13 @@ LEFT-TO-RIGHT · {stats.total} NODES · {stats.depth} LEVELS
               dependencies={visibleNodes}
               layoutVersion={layoutVersion}
               focusRequest={focusRequest}
-              highlightedIds={search.active ? search.matchedIds : null}
+              highlightedIds={search.active && !pinnedIds ? search.matchedIds : null}
+              pinnedIds={pinnedIds}
+              pinnedNodeId={pinnedNodeId}
+              fitVersion={fitVersion}
               onHoveredNodeChange={setHoveredNode}
               onNodeClick={openDependencyDetail}
+              onNodeDoubleClick={pinDependency}
             />
           </div>
 
@@ -670,6 +776,14 @@ LEFT-TO-RIGHT · {stats.total} NODES · {stats.depth} LEVELS
         <span>{stats.total} NODES</span>
         <span className="status-divider">/</span>
         <span className={stats.conflicts > 0 ? 'status-conflict' : ''}>{stats.conflicts} CONFLICTS</span>
+        {pinnedNode && (
+          <>
+            <span className="status-divider">/</span>
+            <span className="status-pinned" title="双击同一节点或按 Esc 解除固定">
+              PINNED {pinnedNode.artifactId || pinnedNode.groupId}
+            </span>
+          </>
+        )}
         {hoveredNode && (
           <>
             <span className="status-divider">/</span>

@@ -34,6 +34,15 @@ export function normalizeDependency(raw = {}, index = 0) {
     classifier: text(pick(raw, 'classifier', 'Classifier')),
     optional: pick(raw, 'optional', 'Optional') === true,
     isConflict: pick(raw, 'is_conflict', 'isConflict', 'IsConflict') === true,
+    // 合并显示模式使用的展示字段：一个节点代表同一 G:A 的多个版本。
+    isMerged: pick(raw, 'is_merged', 'isMerged') === true,
+    detailId: text(pick(raw, 'detail_id', 'detailId')),
+    sourceIds: Array.isArray(pick(raw, 'source_ids', 'sourceIds'))
+      ? pick(raw, 'source_ids', 'sourceIds')
+      : [],
+    mergedVersions: Array.isArray(pick(raw, 'merged_versions', 'mergedVersions'))
+      ? pick(raw, 'merged_versions', 'mergedVersions')
+      : [],
   };
 }
 
@@ -42,9 +51,159 @@ export function formatGav(node) {
   return parts.length ? parts.join(':') : '未知坐标';
 }
 
+/** 建立 parentId -> 子节点 id 列表，用于向下遍历依赖链。 */
+function buildChildMap(nodes) {
+  const children = new Map();
+  for (const node of nodes) {
+    if (!node.parentId || node.parentId === node.id) continue;
+    if (!children.has(node.parentId)) children.set(node.parentId, []);
+    children.get(node.parentId).push(node.id);
+  }
+  return children;
+}
+
+/**
+ * 收集某个节点的完整依赖关系子图：
+ * 向上回溯到根节点的祖先链 + 向下展开的全部后代节点。
+ * 用于双击固定高亮与搜索结果保留关系图谱。
+ */
+function subgraphIds(byId, children, rootId) {
+  const ids = new Set();
+  if (!byId.has(rootId)) return ids;
+
+  const visited = new Set();
+  let current = byId.get(rootId);
+  while (current && !visited.has(current.id)) {
+    visited.add(current.id);
+    ids.add(current.id);
+    current = current.parentId ? byId.get(current.parentId) : null;
+  }
+
+  const queue = [rootId];
+  while (queue.length > 0) {
+    const id = queue.shift();
+    for (const childId of children.get(id) ?? []) {
+      if (ids.has(childId)) continue;
+      ids.add(childId);
+      queue.push(childId);
+    }
+  }
+  return ids;
+}
+
+/** 对外暴露：返回节点 id 集合，供画布高亮完整依赖链。 */
+export function collectDependencySubgraph(rawNodes, nodeId) {
+  const nodes = (rawNodes ?? []).map((node, index) => normalizeDependency(node, index));
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  return {
+    node: byId.get(nodeId) ?? null,
+    ids: subgraphIds(byId, buildChildMap(nodes), nodeId),
+  };
+}
+
+const conflictKeyOf = (node) => `${node.groupId}:${node.artifactId}`;
+
+/**
+ * 冲突显示模式：
+ * - all：保留全部版本节点（默认）；
+ * - merged：同一 groupId:artifactId 的多个版本合并为一个节点，version 列出全部版本。
+ *
+ * 合并只影响画布展示，原始依赖数据不变；合并节点通过 detailId / sourceIds
+ * 映射回原始节点，供详情弹框、双击固定与搜索高亮使用。
+ */
+export function mergeConflictNodes(rawNodes, mode = 'all') {
+  const nodes = (rawNodes ?? []).map((node, index) => normalizeDependency(node, index));
+  if (mode !== 'merged' || nodes.length === 0) return nodes;
+
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const indexOf = new Map(nodes.map((node, index) => [node.id, index]));
+  const depthCache = new Map();
+  const depthOf = (id, guard = new Set()) => {
+    if (depthCache.has(id)) return depthCache.get(id);
+    if (guard.has(id)) return 0;
+    const node = byId.get(id);
+    if (!node?.parentId || !byId.has(node.parentId) || node.parentId === id) return 0;
+    guard.add(id);
+    const value = depthOf(node.parentId, guard) + 1;
+    guard.delete(id);
+    depthCache.set(id, value);
+    return value;
+  };
+
+  const groups = new Map();
+  for (const node of nodes) {
+    if (!node.groupId || !node.artifactId) continue;
+    const key = conflictKeyOf(node);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(node);
+  }
+
+  const mergedByKey = new Map();
+  const hiddenIds = new Set();
+  for (const [key, members] of groups) {
+    if (members.length < 2) continue;
+    const ordered = [...members].sort(
+      (a, b) => depthOf(a.id) - depthOf(b.id) || indexOf.get(a.id) - indexOf.get(b.id),
+    );
+    const representative = ordered[0];
+    const versions = [...new Set(members.map((node) => node.version).filter(Boolean))];
+    mergedByKey.set(key, {
+      ...representative,
+      id: `merge:${key}`,
+      parentId: '',
+      version: versions.join(' / '),
+      isConflict: true,
+      isMerged: true,
+      detailId: representative.id,
+      sourceIds: members.map((node) => node.id),
+      mergedVersions: versions,
+    });
+    for (const member of members) {
+      if (member.id !== representative.id) hiddenIds.add(member.id);
+    }
+  }
+
+  if (mergedByKey.size === 0) return nodes;
+
+  // 把原始父节点映射到合并节点；若映射后指向自身，则再上溯一层，避免自环。
+  const resolveParent = (parentId, selfMergedId = '') => {
+    if (!parentId || !byId.has(parentId)) return '';
+    const parent = byId.get(parentId);
+    const merged = mergedByKey.get(conflictKeyOf(parent));
+    if (merged) return merged.id === selfMergedId ? '' : merged.id;
+    return parentId;
+  };
+
+  for (const merged of mergedByKey.values()) {
+    const representative = byId.get(merged.detailId);
+    let parentId = resolveParent(representative?.parentId, merged.id);
+    if (!parentId && representative?.parentId) {
+      parentId = resolveParent(byId.get(representative.parentId)?.parentId, merged.id);
+    }
+    merged.parentId = parentId;
+  }
+
+  const mergedBySource = new Map();
+  for (const merged of mergedByKey.values()) {
+    for (const id of merged.sourceIds) mergedBySource.set(id, merged);
+  }
+
+  const result = [];
+  for (const node of nodes) {
+    if (hiddenIds.has(node.id)) continue;
+    const merged = mergedBySource.get(node.id);
+    if (merged) {
+      result.push(merged);
+      continue;
+    }
+    result.push({ ...node, parentId: resolveParent(node.parentId) });
+  }
+  return result;
+}
+
 /**
  * 依赖搜索：按 GAV / groupId / artifactId / version / scope / type 做大小写不敏感匹配。
- * 命中的节点会连同它到根节点的祖先路径一起返回，避免过滤后丢失依赖上下文。
+ * 命中节点会连同「祖先链 + 全部后代」一起返回，保证搜索出的依赖仍保持完整关系图谱。
  */
 export function searchDependencyNodes(rawNodes, query) {
   const nodes = (rawNodes ?? []).map((node, index) => normalizeDependency(node, index));
@@ -61,6 +220,7 @@ export function searchDependencyNodes(rawNodes, query) {
 
   const tokens = normalizedQuery.split(/\s+/).filter(Boolean);
   const byId = new Map(nodes.map((node) => [node.id, node]));
+  const children = buildChildMap(nodes);
   const matches = [];
 
   for (const node of nodes) {
@@ -84,13 +244,7 @@ export function searchDependencyNodes(rawNodes, query) {
 
   const visibleIds = new Set();
   for (const node of matches) {
-    let current = node;
-    const guard = new Set();
-    while (current && !guard.has(current.id)) {
-      guard.add(current.id);
-      visibleIds.add(current.id);
-      current = current.parentId ? byId.get(current.parentId) : null;
-    }
+    for (const id of subgraphIds(byId, children, node.id)) visibleIds.add(id);
   }
 
   return {

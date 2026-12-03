@@ -71,9 +71,12 @@ function MavenNode({ data, selected }) {
       </div>
 
       <div className="gav" aria-label={`Maven 坐标 ${gav}`}>
-        <span className="gav-group">{data.groupId}:</span>
-        <span className="gav-artifact">{data.artifactId}</span>
-        <span className="gav-version">:{data.version || '未指定'}</span>
+        <span className="gav-label">G</span>
+        <span className="gav-group" title={data.groupId || '—'}>{data.groupId || '—'}</span>
+        <span className="gav-label">A</span>
+        <span className="gav-artifact" title={data.artifactId || '—'}>{data.artifactId || '—'}</span>
+        <span className="gav-label">V</span>
+        <span className="gav-version" title={data.version || '未指定'}>{data.version || '未指定'}</span>
       </div>
 
       <div className="node-foot">

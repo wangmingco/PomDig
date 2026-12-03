@@ -33,7 +33,12 @@ export default function DependencyGraph({
   layoutVersion = 0,
   focusRequest = null,
   highlightedIds = null,
+  pinnedIds = null,
+  pinnedNodeId = null,
+  fitVersion = 0,
   onHoveredNodeChange,
+  onNodeClick,
+  onNodeDoubleClick,
 }) {
   const initial = useMemo(
     () => layoutDependencyTree(dependencies, layoutVersion),
@@ -43,7 +48,7 @@ export default function DependencyGraph({
   const [nodes, setNodes, onNodesChange] = useNodesState(initial.nodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(initial.edges);
   const [hoveredId, setHoveredId] = useState(null);
-  const { setCenter, getNode, fitView } = useReactFlow();
+  const { setCenter, getNode, getNodes, fitView } = useReactFlow();
 
   // 新数据 / 重新布局时替换基础节点，同时清理 Hover。
   useEffect(() => {
@@ -60,7 +65,21 @@ export default function DependencyGraph({
       fitView({ padding: 0.02, maxZoom: 1.05, duration: 0 });
     }, 80);
     return () => window.clearTimeout(timer);
-  }, [initial, fitView]);
+  }, [initial, fitView, fitVersion]);
+
+  // 双击固定后，把视图平滑收拢到该节点的完整关系图谱。
+  useEffect(() => {
+    if (!pinnedNodeId) return undefined;
+    const timer = window.setTimeout(() => {
+      const targets = getNodes()
+        .filter((node) => pinnedIds?.has(node.id))
+        .map((node) => ({ id: node.id }));
+      if (targets.length > 0) {
+        fitView({ nodes: targets, padding: 0.24, maxZoom: 1.1, duration: 420 });
+      }
+    }, 100);
+    return () => window.clearTimeout(timer);
+  }, [pinnedNodeId, pinnedIds, getNodes, fitView]);
 
   // 窗口最大化 / 缩放后重新适配画布。
   useEffect(() => {
@@ -105,16 +124,27 @@ export default function DependencyGraph({
   }, [hoveredId, edges]);
 
   const highlightedSet = useMemo(() => new Set(highlightedIds ?? []), [highlightedIds]);
+  const pinnedSet = useMemo(() => new Set(pinnedIds ?? []), [pinnedIds]);
+  const isPinned = pinnedSet.size > 0;
 
   const displayNodes = useMemo(() => {
     const hasHighlight = highlightedSet.size > 0;
-    if (!hoveredId && !hasHighlight) return nodes;
+    if (!hoveredId && !hasHighlight && !isPinned) return nodes;
 
     return nodes.map((node) => {
       const classes = ['rf-node'];
       let zIndex;
 
-      if (hoveredId) {
+      if (isPinned) {
+        // 固定高亮优先：整条祖先链 + 全部后代持续点亮，其余节点淡化。
+        if (pinnedSet.has(node.id)) {
+          classes.push('rf-node-pinned');
+          if (node.id === pinnedNodeId) classes.push('rf-node-pinned-center');
+          zIndex = node.id === pinnedNodeId ? 22 : 18;
+        } else {
+          classes.push('rf-node-muted');
+        }
+      } else if (hoveredId) {
         if (node.id === hoveredId) {
           classes.push('rf-node-hover');
           zIndex = 20;
@@ -125,7 +155,7 @@ export default function DependencyGraph({
         }
       }
 
-      if (hasHighlight) {
+      if (hasHighlight && !isPinned) {
         if (highlightedSet.has(node.id)) {
           classes.push('rf-node-search-match');
           zIndex = Math.max(zIndex ?? 0, 15);
@@ -140,27 +170,29 @@ export default function DependencyGraph({
         zIndex,
       };
     });
-  }, [nodes, hoveredId, connectedIds, highlightedSet]);
+  }, [nodes, hoveredId, connectedIds, highlightedSet, isPinned, pinnedSet, pinnedNodeId]);
 
   const displayEdges = useMemo(() => {
     return edges.map((edge) => {
-      const active = Boolean(
-        hoveredId && (edge.source === hoveredId || edge.target === hoveredId),
-      );
+      const active = isPinned
+        ? pinnedSet.has(edge.source) && pinnedSet.has(edge.target)
+        : Boolean(hoveredId && (edge.source === hoveredId || edge.target === hoveredId));
 
       return {
         ...edge,
-        className: active ? 'edge-active' : hoveredId ? 'edge-muted' : '',
+        className: active
+          ? isPinned ? 'edge-pinned' : 'edge-active'
+          : isPinned || hoveredId ? 'edge-muted' : '',
         animated: active,
         markerEnd: {
           type: MarkerType.ArrowClosed,
           width: 15,
           height: 15,
-          color: active ? '#f6c58f' : '#3e6068',
+          color: active ? (isPinned ? '#5ec9b5' : '#f6c58f') : '#3e6068',
         },
       };
     });
-  }, [edges, hoveredId]);
+  }, [edges, hoveredId, isPinned, pinnedSet]);
 
   const handleNodeEnter = useCallback((_, node) => {
     setHoveredId(node.id);
@@ -177,6 +209,11 @@ export default function DependencyGraph({
     onHoveredNodeChange?.(null);
   }, [onHoveredNodeChange]);
 
+  const handleNodeDoubleClick = useCallback((event, node) => {
+    event.stopPropagation();
+    onNodeDoubleClick?.(event, node);
+  }, [onNodeDoubleClick]);
+
   return (
     <ReactFlow
       key={layoutVersion}
@@ -185,6 +222,8 @@ export default function DependencyGraph({
       onNodesChange={onNodesChange}
       onEdgesChange={onEdgesChange}
       nodeTypes={nodeTypes}
+      onNodeClick={onNodeClick}
+      onNodeDoubleClick={handleNodeDoubleClick}
       onNodeMouseEnter={handleNodeEnter}
       onNodeMouseLeave={handleNodeLeave}
       onPaneClick={clearHover}

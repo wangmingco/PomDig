@@ -679,6 +679,298 @@ button {
 }
 
 /* ==========================================================================
+   依赖详情弹框
+   ========================================================================== */
+
+.dependency-dialog {
+  width: min(720px, 100%);
+}
+
+.dependency-head {
+  align-items: center;
+}
+
+.dependency-heading h2 {
+  font-size: 25px;
+  word-break: break-word;
+}
+
+.dependency-coord {
+  margin-top: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--copper);
+  word-break: break-all;
+  max-width: 560px;
+}
+
+.dependency-body {
+  gap: 16px;
+}
+
+.dependency-conflict-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 11px 13px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: rgba(8, 16, 20, 0.55);
+}
+
+.dependency-conflict-banner.is-conflict {
+  border-color: rgba(255, 107, 94, 0.38);
+  background: rgba(255, 107, 94, 0.07);
+}
+
+.dependency-conflict-banner.is-clear {
+  border-color: rgba(94, 201, 181, 0.32);
+  background: rgba(94, 201, 181, 0.06);
+}
+
+.dependency-conflict-mark {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.is-conflict > .dependency-conflict-mark {
+  color: var(--red);
+}
+
+.is-clear > .dependency-conflict-mark {
+  color: var(--green);
+}
+
+.dependency-conflict-banner strong,
+.dependency-conflict-banner span:not(.dependency-conflict-mark) {
+  display: block;
+}
+
+.dependency-conflict-banner strong {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.6;
+}
+
+.is-conflict > div > span {
+  font-size: 10px;
+  line-height: 1.6;
+  color: #ffb1a9;
+  overflow-wrap: anywhere;
+}
+
+.is-clear > div > span {
+  font-size: 10px;
+  line-height: 1.6;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.dependency-facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--line);
+}
+
+.dependency-facts > div {
+  min-width: 0;
+  padding: 10px 11px;
+  background: rgba(9, 17, 21, 0.86);
+}
+
+.dependency-facts .dependency-fact-wide {
+  grid-column: 1 / -1;
+}
+
+.dependency-facts dt {
+  margin-bottom: 5px;
+  font-family: var(--font-mono);
+  font-size: 8px;
+  letter-spacing: 0.14em;
+  color: var(--ink-3);
+}
+
+.dependency-facts dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.dependency-facts dd.is-conflict-text {
+  color: #ff9c91;
+}
+
+.dependency-section {
+  border-top: 1px solid var(--line);
+  padding-top: 13px;
+}
+
+.dependency-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 9px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--ink-2);
+}
+
+.dependency-path {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.dependency-path li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 9px;
+  border-left: 2px solid var(--line-strong);
+  border-radius: 0 5px 5px 0;
+  background: rgba(8, 16, 20, 0.5);
+}
+
+.dependency-path li.is-current {
+  border-left-color: var(--copper);
+  background: rgba(232, 168, 106, 0.08);
+}
+
+.dependency-path-step {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line-strong);
+  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-size: 8px;
+  color: var(--ink-3);
+}
+
+.dependency-path-artifact {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--ink);
+}
+
+.dependency-path code {
+  flex: 0 0 auto;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--copper-bright);
+}
+
+.dependency-section-note {
+  margin: 8px 0 0;
+  font-size: 10px;
+  line-height: 1.65;
+  color: var(--ink-3);
+}
+
+.dependency-conflict-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 190px;
+  overflow-y: auto;
+}
+
+.dependency-conflict-list li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: rgba(8, 16, 20, 0.5);
+}
+
+.dependency-conflict-list li.is-current {
+  border-color: rgba(232, 168, 106, 0.46);
+  background: rgba(232, 168, 106, 0.07);
+}
+
+.dependency-conflict-version {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--red);
+}
+
+.dependency-conflict-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--ink-3);
+}
+
+.dependency-current-badge {
+  padding: 2px 5px;
+  border: 1px solid rgba(232, 168, 106, 0.4);
+  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-size: 8px;
+  color: var(--copper-bright);
+}
+
+.dependency-clear-note {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border: 1px dashed rgba(94, 201, 181, 0.3);
+  border-radius: 7px;
+  background: rgba(94, 201, 181, 0.05);
+}
+
+.dependency-clear-note strong {
+  font-size: 11px;
+  color: var(--green);
+}
+
+.dependency-clear-note span {
+  font-size: 10px;
+  color: var(--ink-3);
+}
+
+/* ==========================================================================
    工作区
    ========================================================================== */
 
@@ -1298,6 +1590,78 @@ kbd {
   opacity: 0.72;
 }
 
+/* 双击固定：整条依赖链持续高亮，双击节点本身用铜色强调。 */
+.react-flow__node.rf-node-pinned .maven-node {
+  border-color: rgba(94, 201, 181, 0.72);
+  box-shadow:
+    0 0 0 1px rgba(94, 201, 181, 0.18),
+    0 14px 34px rgba(0, 0, 0, 0.44),
+    0 0 22px rgba(94, 201, 181, 0.14);
+}
+
+.react-flow__node.rf-node-pinned-center .maven-node {
+  border-color: var(--copper-bright);
+  box-shadow:
+    0 0 0 2px rgba(232, 168, 106, 0.28),
+    0 14px 34px rgba(0, 0, 0, 0.48),
+    0 0 30px rgba(232, 168, 106, 0.22);
+}
+
+.react-flow__edge.edge-pinned .react-flow__edge-path {
+  stroke: var(--teal);
+  stroke-width: 2.3;
+  filter: drop-shadow(0 0 6px rgba(94, 201, 181, 0.5));
+}
+
+.canvas-pin-badge {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  max-width: 260px;
+  padding: 0 8px;
+  border: 1px solid rgba(232, 168, 106, 0.5);
+  border-radius: 5px;
+  background: rgba(19, 32, 36, 0.94);
+  color: var(--copper-bright);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+  transition: border-color 0.16s, background 0.16s;
+}
+
+.canvas-pin-badge:hover {
+  border-color: var(--copper-bright);
+  background: rgba(31, 47, 52, 0.96);
+}
+
+.pin-dot {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--copper-bright);
+  box-shadow: 0 0 9px rgba(246, 197, 143, 0.75);
+}
+
+.pin-clear {
+  margin-left: 2px;
+  color: var(--ink-3);
+  font-size: 13px;
+  line-height: 1;
+}
+
+.status-pinned {
+  color: var(--copper-bright);
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* ==========================================================================
    自定义 Maven 节点
    ========================================================================== */
@@ -1454,18 +1818,33 @@ kbd {
   height: 9px;
 }
 
+/* G / A / V 各占一行，长坐标单行截断并保留 title 提示。 */
 .gav {
   flex: 1 1 auto;
-  min-height: 35px;
+  min-height: 48px;
+  display: grid;
+  grid-template-columns: 13px minmax(0, 1fr);
+  align-content: center;
+  column-gap: 6px;
+  row-gap: 1px;
   font-family: var(--font-mono);
   font-size: 11px;
-  line-height: 1.55;
+  line-height: 1.35;
   letter-spacing: -0.01em;
-  word-break: break-word;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+}
+
+.gav-label {
+  align-self: center;
+  font-size: 8px;
+  letter-spacing: 0.08em;
+  color: var(--ink-3);
+}
+
+.gav > span:not(.gav-label) {
+  min-width: 0;
   overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .gav-group {
@@ -2041,7 +2420,7 @@ kbd {
 }
 
 .gav {
-  font-size: 12.5px;
+  font-size: 12px;
 }
 
 .node-foot {
@@ -2117,6 +2496,87 @@ kbd {
   .sidebar {
     display: none;
   }
+}
+
+/* ==========================================================================
+   左侧分析面板折叠 / 展开
+   ========================================================================== */
+
+.sidebar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px 2px;
+}
+
+.sidebar-collapse {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: rgba(8, 16, 20, 0.6);
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: border-color 0.16s, color 0.16s, background 0.16s;
+}
+
+.sidebar-collapse:hover {
+  border-color: rgba(232, 168, 106, 0.5);
+  background: rgba(24, 42, 48, 0.8);
+  color: var(--copper-bright);
+}
+
+.sidebar-collapse svg {
+  width: 16px;
+  height: 16px;
+}
+
+.workspace.is-sidebar-collapsed {
+  grid-template-columns: 44px minmax(0, 1fr);
+}
+
+.sidebar.is-collapsed {
+  display: flex;
+  align-items: center;
+  padding: 8px 0;
+  overflow: hidden;
+}
+
+.sidebar-rail {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: color 0.16s;
+}
+
+.sidebar-rail:hover {
+  color: var(--copper-bright);
+}
+
+.sidebar-rail svg {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+}
+
+.sidebar-rail span {
+  writing-mode: vertical-rl;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.28em;
 }
 
 @media (prefers-reduced-motion: reduce) {
