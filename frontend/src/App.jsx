@@ -32,6 +32,23 @@ const DEFAULT_SETTINGS = {
 
 const CONFLICT_MODE_KEY = 'pomdig.conflictMode';
 
+// 默认展开全部冲突版本；用户切到合并模式后持久化到 localStorage。
+function readConflictMode() {
+  try {
+    return window.localStorage?.getItem(CONFLICT_MODE_KEY) === 'merged' ? 'merged' : 'all';
+  } catch {
+    return 'all';
+  }
+}
+
+function saveConflictMode(mode) {
+  try {
+    window.localStorage?.setItem(CONFLICT_MODE_KEY, mode);
+  } catch {
+    // 浏览器禁用存储时开关仍可在当前会话内使用。
+  }
+}
+
 const SCOPE_ORDER = ['compile', 'runtime', 'provided', 'test', 'system'];
 const SCOPE_LABELS = {
   compile: 'COMPILE',
@@ -173,6 +190,18 @@ function IconPanel() {
   );
 }
 
+// 冲突显示模式图标：多版本展开 / 合并为单个节点。
+function IconConflictMode() {
+  return (
+    <svg viewBox="0 0 18 18" aria-hidden="true">
+      <rect x="2.2" y="3.3" width="5.4" height="4.4" rx="1" fill="none" stroke="currentColor" strokeWidth="1.3" />
+      <rect x="2.2" y="10.3" width="5.4" height="4.4" rx="1" fill="none" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M7.6 5.5h3.1M7.6 12.5h3.1M10.7 5.5v7" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+      <rect x="10.7" y="7.6" width="5.1" height="4.8" rx="1" fill="none" stroke="currentColor" strokeWidth="1.3" />
+    </svg>
+  );
+}
+
 export default function App() {
   const [graph, setGraph] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -189,11 +218,16 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [conflictMode, setConflictMode] = useState(readConflictMode);
   const searchInputRef = useRef(null);
   const clickTimerRef = useRef(null);
 
   const wailsReady = hasWailsBindings();
-  const nodes = graph?.nodes ?? [];
+  // 原始图始终保留全部版本；开关只决定画布上是否把冲突版本合并为一个节点。
+  const nodes = useMemo(
+    () => mergeConflictNodes(graph?.nodes, conflictMode),
+    [graph, conflictMode],
+  );
   const search = useMemo(() => searchDependencyNodes(nodes, searchQuery), [nodes, searchQuery]);
   const pinned = useMemo(
     () => (pinnedNodeId ? collectDependencySubgraph(nodes, pinnedNodeId) : null),
@@ -204,10 +238,21 @@ export default function App() {
   const pinnedNode = pinned?.node ?? null;
   const visibleNodes = pinnedIds ? nodes : search.active ? search.nodes : nodes;
   const stats = useMemo(() => analyzeGraph(visibleNodes), [visibleNodes]);
-  const selectedDependency = useMemo(
-    () => (selectedDependencyId ? describeDependency(nodes, selectedDependencyId) : null),
-    [nodes, selectedDependencyId],
-  );
+  const selectedDependency = useMemo(() => {
+    if (!selectedDependencyId) return null;
+    // 合并节点用 detailId 映射回原始节点，详情弹框仍展示完整图中的全部版本。
+    const visible = nodes.find((node) => node.id === selectedDependencyId);
+    const detailId = visible?.detailId || selectedDependencyId;
+    const detail = describeDependency(graph?.nodes, detailId);
+    if (!detail || !visible?.isMerged) return detail;
+    const mergedNode = {
+      ...detail.node,
+      version: visible.version,
+      isMerged: true,
+      mergedVersions: visible.mergedVersions,
+    };
+    return { ...detail, node: mergedNode, gav: formatGav(mergedNode) };
+  }, [graph, nodes, selectedDependencyId]);
 
   const scopeEntries = useMemo(() => {
     const entries = Object.entries(stats.scopes);
@@ -332,6 +377,20 @@ export default function App() {
   }, []);
 
   const clearPinned = useCallback(() => setPinnedNodeId(null), []);
+
+  // 切换模式会改变节点 ID，清掉依赖旧 ID 的固定/详情/定位状态。
+  const toggleConflictMode = useCallback(() => {
+    setConflictMode((previous) => {
+      const next = previous === 'merged' ? 'all' : 'merged';
+      saveConflictMode(next);
+      return next;
+    });
+    setPinnedNodeId(null);
+    setSelectedDependencyId(null);
+    setFocusRequest(null);
+    setHoveredNode(null);
+    window.clearTimeout(clickTimerRef.current);
+  }, []);
 
   const toggleSidebar = useCallback(() => {
     setSidebarCollapsed((previous) => !previous);
@@ -522,6 +581,21 @@ export default function App() {
               </button>
             )}
           </div>
+          <button
+            type="button"
+            className={`btn btn-ghost btn-conflict-mode ${conflictMode === 'merged' ? 'is-merged' : ''}`}
+            onClick={toggleConflictMode}
+            aria-pressed={conflictMode === 'merged'}
+            aria-label="切换冲突版本显示方式"
+            title={
+              conflictMode === 'all'
+                ? '当前显示全部冲突版本，点击合并为单个节点'
+                : '当前合并显示冲突，点击展开全部版本'
+            }
+          >
+            <IconConflictMode />
+            <span>{conflictMode === 'all' ? '冲突 · 全部' : '冲突 · 合并'}</span>
+          </button>
           <button type="button" className="btn btn-ghost" onClick={() => void loadDemo()} disabled={loading} title="加载内置示例数据">
             <IconRefresh />
             <span>示例数据</span>
@@ -678,6 +752,7 @@ export default function App() {
                 <span><kbd>CLICK</kbd> 查看依赖详情与冲突</span>
                 <span><kbd>DOUBLE</kbd> 固定完整依赖图谱</span>
                 <span><kbd>HOVER</kbd> 追踪直接依赖路径</span>
+                <span><kbd>MODE</kbd> 冲突版本 全部 / 合并</span>
                 <span><kbd>DRAG</kbd> 调整节点 · <kbd>SCROLL</kbd> 缩放</span>
                 <span><kbd>CTRL</kbd>+<kbd>O</kbd> 打开 pom.xml</span>
               </div>
@@ -690,6 +765,7 @@ export default function App() {
             <span className="canvas-kicker">DEPENDENCY TOPOLOGY</span>
             <span className="canvas-meta">
 LEFT-TO-RIGHT · {stats.total} NODES · {stats.depth} LEVELS
+{conflictMode === 'merged' ? ' · CONFLICTS MERGED' : ' · CONFLICTS ALL'}
 {isPom && settings.recursive ? ' · RECURSIVE' : ''}
 {search.active && !pinnedIds ? ` · SEARCH ${search.matchCount}/${search.totalCount}` : ''}
 {pinnedIds ? ' · PINNED' : ''}

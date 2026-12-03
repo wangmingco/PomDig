@@ -32,6 +32,7 @@ function WarningIcon() {
  */
 function MavenNode({ data, selected }) {
   const scope = data.scope || 'compile';
+  const mergedCount = data.mergedVersions?.length ?? 0;
   const gav = [data.groupId, data.artifactId, data.version || '未指定']
     .filter(Boolean)
     .join(':');
@@ -59,9 +60,12 @@ function MavenNode({ data, selected }) {
         <span className="node-kicker">{data.isRoot ? 'PROJECT ROOT' : 'MAVEN ARTIFACT'}</span>
         <span className="node-head-right">
           {data.isConflict && (
-            <span className="conflict-badge" title="检测到版本冲突">
+            <span
+              className="conflict-badge"
+              title={data.isMerged ? `合并显示 ${mergedCount} 个冲突版本` : '检测到版本冲突'}
+            >
               <WarningIcon />
-              <span>冲突</span>
+              <span>{data.isMerged ? `合并 ×${mergedCount}` : '冲突'}</span>
             </span>
           )}
           <span className={`scope-tag scope-${scope}`}>
@@ -84,7 +88,11 @@ function MavenNode({ data, selected }) {
           {data.optional ? 'OPTIONAL' : (data.type || 'jar').toUpperCase()}
         </span>
         {data.isRoot && <span className="node-root-note">构建入口</span>}
-        {data.isConflict && <span className="conflict-hint">版本冲突</span>}
+        {data.isConflict && (
+          <span className="conflict-hint">
+            {data.isMerged ? `合并 ${mergedCount} 个版本` : '版本冲突'}
+          </span>
+        )}
       </div>
 
       <Handle type="source" position={Position.Right} className="maven-handle" />

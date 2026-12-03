@@ -141,12 +141,13 @@ export function mergeConflictNodes(rawNodes, mode = 'all') {
   const mergedByKey = new Map();
   const hiddenIds = new Set();
   for (const [key, members] of groups) {
-    if (members.length < 2) continue;
+    const versions = [...new Set(members.map((node) => node.version).filter(Boolean))];
+    // 只有出现多个不同版本才是真正的版本冲突；同一版本的多条路径不需要合并。
+    if (versions.length < 2) continue;
     const ordered = [...members].sort(
       (a, b) => depthOf(a.id) - depthOf(b.id) || indexOf.get(a.id) - indexOf.get(b.id),
     );
     const representative = ordered[0];
-    const versions = [...new Set(members.map((node) => node.version).filter(Boolean))];
     mergedByKey.set(key, {
       ...representative,
       id: `merge:${key}`,

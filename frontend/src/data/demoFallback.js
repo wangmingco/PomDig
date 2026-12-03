@@ -49,7 +49,6 @@ const nodes = [
     artifact_id: 'spring-beans',
     version: '6.0.19',
     scope: 'compile',
-    is_conflict: true,
   },
   {
     id: 'spring-data-jpa',

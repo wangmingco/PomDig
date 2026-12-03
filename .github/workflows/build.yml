@@ -133,8 +133,20 @@ jobs:
       - name: 打包 macOS 产物
         if: runner.os == 'macOS'
         run: |
-          cd build/bin
-          ditto -c -k --keepParent PomDig.app PomDig-darwin-universal.zip
+          APP_BUNDLE=""
+          for app in build/bin/*.app; do
+            if [ -d "$app" ]; then
+              APP_BUNDLE="$app"
+              break
+            fi
+          done
+          if [ -z "$APP_BUNDLE" ]; then
+            echo "No .app bundle found in build/bin" >&2
+            ls -la build/bin >&2
+            exit 1
+          fi
+          echo "Packaging $APP_BUNDLE"
+          ditto -c -k --keepParent "$APP_BUNDLE" PomDig-darwin-universal.zip
         shell: bash
 
       - name: 上传构建产物

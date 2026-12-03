@@ -62,6 +62,11 @@ export default function DependencyDetailDialog({ open, detail, onClose }) {
         </header>
 
         <div className="settings-body dependency-body">
+          {node.isMerged && (
+            <p className="dependency-merge-note">
+              当前画布节点由 {node.mergedVersions.length} 个冲突版本合并而成；下方展示原始依赖图中的全部版本与出现位置。
+            </p>
+          )}
           <div className={`dependency-conflict-banner ${conflict.isConflict ? 'is-conflict' : 'is-clear'}`}>
             <span className="dependency-conflict-mark" aria-hidden="true">
               {conflict.isConflict ? '!' : '✓'}

@@ -395,6 +395,22 @@ button {
   height: 17px;
 }
 
+/* 冲突版本显示模式开关：全部展开 / 合并为单个节点。 */
+.btn-conflict-mode {
+  min-width: 108px;
+  justify-content: center;
+}
+
+.btn-conflict-mode.is-merged {
+  border-color: rgba(255, 107, 94, 0.46);
+  background: rgba(255, 107, 94, 0.09);
+  color: #ffb1a9;
+}
+
+.btn-conflict-mode.is-merged svg {
+  color: var(--red);
+}
+
 /* ==========================================================================
    设置对话框
    ========================================================================== */
@@ -897,6 +913,17 @@ button {
   font-size: 10px;
   line-height: 1.65;
   color: var(--ink-3);
+}
+
+.dependency-merge-note {
+  margin: 0;
+  padding: 8px 11px;
+  border: 1px solid rgba(232, 168, 106, 0.3);
+  border-radius: 7px;
+  background: rgba(232, 168, 106, 0.07);
+  color: var(--copper-bright);
+  font-size: 10px;
+  line-height: 1.6;
 }
 
 .dependency-conflict-list {
@@ -2485,6 +2512,10 @@ kbd {
 
   .topbar-actions .btn-ghost span {
     display: none;
+  }
+
+  .topbar-actions .btn-conflict-mode {
+    min-width: 36px;
   }
 }
 

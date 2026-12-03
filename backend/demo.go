@@ -1,7 +1,7 @@
 package backend
 
 // demoDependencyTree 构造内置示例：14 个节点、4 层，覆盖 compile / runtime / test。
-// 冲突节点成对出现（common-utils、hibernate-core），另有 spring-beans 作为传递版本冲突的示例。
+// 冲突节点成对出现（common-utils、hibernate-core）；spring-beans 只有一个版本，不标记为冲突。
 func demoDependencyTree() []DependencyNode {
 	return []DependencyNode{
 		{
@@ -56,7 +56,6 @@ func demoDependencyTree() []DependencyNode {
 			ArtifactID: "spring-beans",
 			Version:    "6.0.19",
 			Scope:      "compile",
-			IsConflict: true, // 期望 6.1.6，实际被旧版本覆盖
 		},
 
 		// ---- 第二层：starter-data-jpa 的传递依赖 ----
